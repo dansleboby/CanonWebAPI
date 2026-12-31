@@ -41,13 +41,22 @@ public sealed record CameraSettingState(string Value, IReadOnlyList<string> Supp
 /// <summary>
 /// The shooting mode and the exposure settings of the camera, read in one call.
 /// </summary>
+/// <param name="ColorTemperature">
+/// Color temperatures that can be sent as a white balance ("5200K"); null when the camera does not offer it now.
+/// </param>
+/// <param name="PictureStyle">
+/// Contrast, saturation and sharpness of the JPEG. The shooting mode does not fix it: it also applies in M.
+/// Null when the camera does not have this setting.
+/// </param>
 public sealed record CameraSettings(
     CameraMode Mode,
     CameraSettingState Iso,
     CameraSettingState Aperture,
     CameraSettingState ShutterSpeed,
     CameraSettingState ExposureCompensation,
-    CameraSettingState WhiteBalance);
+    CameraSettingState WhiteBalance,
+    ColorTemperatureRange? ColorTemperature,
+    CameraSettingState? PictureStyle);
 
 /// <summary>
 /// Validation rules of the camera settings. Pure functions: no camera needed.
@@ -63,7 +72,8 @@ public static class CameraSettingRules
         CameraProperty.Aperture,
         CameraProperty.ShutterSpeed,
         CameraProperty.ExposureCompensation,
-        CameraProperty.WhiteBalance
+        CameraProperty.WhiteBalance,
+        CameraProperty.PictureStyle
     ];
 
     private const uint ProgramAE = 0x00;
@@ -90,14 +100,14 @@ public static class CameraSettingRules
     /// </summary>
     private static readonly Dictionary<uint, CameraProperty[]> SettableByMode = new()
     {
-        { ProgramAE, [CameraProperty.ISOSpeed, CameraProperty.ExposureCompensation, CameraProperty.WhiteBalance] },
-        { ShutterPriority, [CameraProperty.ISOSpeed, CameraProperty.ShutterSpeed, CameraProperty.ExposureCompensation, CameraProperty.WhiteBalance] },
-        { AperturePriority, [CameraProperty.ISOSpeed, CameraProperty.Aperture, CameraProperty.ExposureCompensation, CameraProperty.WhiteBalance] },
-        { Manual, [CameraProperty.ISOSpeed, CameraProperty.Aperture, CameraProperty.ShutterSpeed, CameraProperty.WhiteBalance] },
-        { Bulb, [CameraProperty.ISOSpeed, CameraProperty.Aperture, CameraProperty.WhiteBalance] },
-        { AutoDepthOfField, [CameraProperty.ISOSpeed, CameraProperty.ExposureCompensation, CameraProperty.WhiteBalance] },
-        { DepthOfField, [CameraProperty.ISOSpeed, CameraProperty.ExposureCompensation, CameraProperty.WhiteBalance] },
-        { FlexiblePriority, [CameraProperty.ISOSpeed, CameraProperty.Aperture, CameraProperty.ShutterSpeed, CameraProperty.ExposureCompensation, CameraProperty.WhiteBalance] },
+        { ProgramAE, [CameraProperty.ISOSpeed, CameraProperty.ExposureCompensation, CameraProperty.WhiteBalance, CameraProperty.PictureStyle] },
+        { ShutterPriority, [CameraProperty.ISOSpeed, CameraProperty.ShutterSpeed, CameraProperty.ExposureCompensation, CameraProperty.WhiteBalance, CameraProperty.PictureStyle] },
+        { AperturePriority, [CameraProperty.ISOSpeed, CameraProperty.Aperture, CameraProperty.ExposureCompensation, CameraProperty.WhiteBalance, CameraProperty.PictureStyle] },
+        { Manual, [CameraProperty.ISOSpeed, CameraProperty.Aperture, CameraProperty.ShutterSpeed, CameraProperty.WhiteBalance, CameraProperty.PictureStyle] },
+        { Bulb, [CameraProperty.ISOSpeed, CameraProperty.Aperture, CameraProperty.WhiteBalance, CameraProperty.PictureStyle] },
+        { AutoDepthOfField, [CameraProperty.ISOSpeed, CameraProperty.ExposureCompensation, CameraProperty.WhiteBalance, CameraProperty.PictureStyle] },
+        { DepthOfField, [CameraProperty.ISOSpeed, CameraProperty.ExposureCompensation, CameraProperty.WhiteBalance, CameraProperty.PictureStyle] },
+        { FlexiblePriority, [CameraProperty.ISOSpeed, CameraProperty.Aperture, CameraProperty.ShutterSpeed, CameraProperty.ExposureCompensation, CameraProperty.WhiteBalance, CameraProperty.PictureStyle] },
     };
 
     /// <summary>
@@ -189,6 +199,7 @@ public static class CameraSettingRules
         CameraProperty.ShutterSpeed => "shutterSpeed",
         CameraProperty.ExposureCompensation => "exposureCompensation",
         CameraProperty.WhiteBalance => "whiteBalance",
+        CameraProperty.PictureStyle => "pictureStyle",
         _ => property.ToString()
     };
 

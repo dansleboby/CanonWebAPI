@@ -10,4 +10,5 @@ public enum CameraProperty: uint
     ShutterSpeed = EDSDK.PropID_Tv,
     ExposureCompensation = EDSDK.PropID_ExposureCompensation,
     WhiteBalance = EDSDK.PropID_WhiteBalance,
+    PictureStyle = EDSDK.PropID_PictureStyle,
 }

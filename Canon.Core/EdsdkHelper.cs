@@ -421,6 +421,27 @@ internal static class EdsdkHelper
     };
 
     /// <summary>
+    /// Values of kEdsPropID_PictureStyle (EDSDK API reference 5.2.39), named as in the camera menu.
+    /// </summary>
+    private static readonly Dictionary<uint, string> PictureStyleValues = new()
+    {
+        { EDSDK.PictureStyle_Auto, "Auto" },
+        { EDSDK.PictureStyle_Standard, "Standard" },
+        { EDSDK.PictureStyle_Portrait, "Portrait" },
+        { EDSDK.PictureStyle_Landscape, "Landscape" },
+        { EDSDK.PictureStyle_FineDetail, "Fine Detail" },
+        { EDSDK.PictureStyle_Neutral, "Neutral" },
+        { EDSDK.PictureStyle_Faithful, "Faithful" },
+        { EDSDK.PictureStyle_Monochrome, "Monochrome" },
+        { EDSDK.PictureStyle_User1, "User 1" },
+        { EDSDK.PictureStyle_User2, "User 2" },
+        { EDSDK.PictureStyle_User3, "User 3" },
+        { EDSDK.PictureStyle_PC1, "Computer 1" },
+        { EDSDK.PictureStyle_PC2, "Computer 2" },
+        { EDSDK.PictureStyle_PC3, "Computer 3" }
+    };
+
+    /// <summary>
     /// Values of kEdsPropID_ExposureCompensation (EDSDK API reference 5.2.28).
     /// Not available in manual exposure mode.
     /// </summary>
@@ -545,6 +566,7 @@ internal static class EdsdkHelper
         { EDSDK.PropID_Tv, Reverse(TvValues) },
         { EDSDK.PropID_ISOSpeed, Reverse(ISOValues) },
         { EDSDK.PropID_WhiteBalance, Reverse(WhiteBalanceValues) },
+        { EDSDK.PropID_PictureStyle, Reverse(PictureStyleValues) },
         { EDSDK.PropID_ExposureCompensation, Reverse(ExposureCompensationValues) },
     };
 
@@ -557,6 +579,7 @@ internal static class EdsdkHelper
         EDSDK.PropID_Tv => TvValues,
         EDSDK.PropID_ISOSpeed => ISOValues,
         EDSDK.PropID_WhiteBalance => WhiteBalanceValues,
+        EDSDK.PropID_PictureStyle => PictureStyleValues,
         EDSDK.PropID_ExposureCompensation => ExposureCompensationValues,
         _ => throw new ArgumentOutOfRangeException(nameof(propId), $"Unsupported property 0x{propId:X}")
     };

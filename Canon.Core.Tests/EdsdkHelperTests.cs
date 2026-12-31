@@ -77,6 +77,9 @@ public class EdsdkHelperTests
     [InlineData(CameraProperty.Aperture, "3.4", 0x85u)]
     [InlineData(CameraProperty.WhiteBalance, "Auto (White priority)", 23u)]
     [InlineData(CameraProperty.WhiteBalance, "Color Temp 4", 26u)]
+    [InlineData(CameraProperty.PictureStyle, "Auto", 0x87u)]
+    [InlineData(CameraProperty.PictureStyle, "fine detail", 0x88u)]
+    [InlineData(CameraProperty.PictureStyle, "User 3", 0x23u)]
     public void Values_added_from_the_13_20_documentation_are_known(CameraProperty property, string label, uint value)
     {
         Assert.True(((uint)property).TryParseValue(label, out var parsed));

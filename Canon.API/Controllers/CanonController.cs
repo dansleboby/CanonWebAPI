@@ -108,8 +108,8 @@ public class CanonController(ILogger<CanonController> logger, CanonCamera camera
         "The problem details carry reason, property, acceptedValues, aeMode and aeModeCode.";
 
     [HttpGet("settings")]
-    [EndpointSummary("Shooting mode, ISO, aperture, shutter speed, exposure compensation and white balance in one call")]
-    [EndpointDescription("For each setting: current value, values the camera accepts now, and whether it can be changed now (settable: allowed by the shooting mode and at least one value accepted by the camera).")]
+    [EndpointSummary("Shooting mode, ISO, aperture, shutter speed, exposure compensation, white balance and picture style in one call")]
+    [EndpointDescription("For each setting: current value, values the camera accepts now, and whether it can be changed now (settable: allowed by the shooting mode and at least one value accepted by the camera). A white balance set by color temperature reads \"5200K\". colorTemperature gives the temperatures (min, max, step, in kelvins) that can be sent as a white balance, null when the camera does not offer it now. pictureStyle is null when the camera has no picture styles.")]
     [ProducesResponseType<CameraSettings>(StatusCodes.Status200OK, "application/json")]
     public async Task<IActionResult> GetSettings() => Ok(await camera.GetSettingsAsync());
 
@@ -119,7 +119,7 @@ public class CanonController(ILogger<CanonController> logger, CanonCamera camera
         "Every value is checked before anything is written; when one is refused nothing is written and the problem details list " +
         "every refused setting in 'errors' (property, value, reason, acceptedValues, detail). 409 when one of them cannot be changed " +
         "in the current shooting mode, 400 otherwise. Values are then written in a fixed order (iso, aperture, shutterSpeed, " +
-        "exposureCompensation, whiteBalance), never during a capture. An unknown field is refused (400). If a write fails, the problem details list the settings already written in " +
+        "exposureCompensation, whiteBalance, pictureStyle), never during a capture. whiteBalance also takes a color temperature (\"5200K\"). An unknown field is refused (400). If a write fails, the problem details list the settings already written in " +
         "'applied' and the one that failed in 'failed'. On success, returns the settings read back from the camera, as GET /settings.")]
     [ProducesResponseType<CameraSettings>(StatusCodes.Status200OK, "application/json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
@@ -191,12 +191,25 @@ public class CanonController(ILogger<CanonController> logger, CanonCamera camera
     public Task<IActionResult> GetWhiteBalance() => GetValue(CameraProperty.WhiteBalance);
 
     [HttpPost("whitebalance")]
-    [EndpointSummary("Set the white balance (e.g. \"Auto\", \"Daylight\")")]
+    [EndpointSummary("Set the white balance (e.g. \"Auto\", \"Daylight\", or a color temperature: \"5200K\")")]
     [EndpointDescription(SetterErrors)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
     public Task<IActionResult> SetWhiteBalance([Required][FromBody] string value) => SetValue(CameraProperty.WhiteBalance, value);
+
+    [HttpGet("picturestyle")]
+    [EndpointSummary("Current picture style and supported values")]
+    [ProducesResponseType<PropertyValueResponse>(StatusCodes.Status200OK, "application/json")]
+    public Task<IActionResult> GetPictureStyle() => GetValue(CameraProperty.PictureStyle);
+
+    [HttpPost("picturestyle")]
+    [EndpointSummary("Set the picture style (e.g. \"Standard\", \"Neutral\")")]
+    [EndpointDescription("Contrast, saturation and sharpness of the JPEG; it also applies in manual exposure mode. " + SetterErrors)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    public Task<IActionResult> SetPictureStyle([Required][FromBody] string value) => SetValue(CameraProperty.PictureStyle, value);
 
     /// <param name="useAutoFocus">Focus before shooting (default true).</param>
     /// <param name="fileTypes">

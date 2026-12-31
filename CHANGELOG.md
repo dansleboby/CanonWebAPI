@@ -7,6 +7,20 @@ Versions match the Git tags (`v1.0.0.11`) that trigger the release workflow.
 
 ## [Unreleased]
 
+## [1.6.0.0] - 2026-12-31
+
+### Added
+- White balance by color temperature: `POST /settings` and `POST /whitebalance` accept `"5200K"` (2800 to 10000 K in steps
+  of 100 K, or the temperatures the camera lists). If the camera refuses the temperature, the previous white balance is
+  set back. `GET /settings` has a new `colorTemperature` field (`min`, `max`, `step`), `null` when the camera does not
+  offer it now.
+- Picture style (contrast, saturation and sharpness of the JPEG, also in M): `GET`/`POST /picturestyle`, and
+  `pictureStyle` in `GET /settings` (`null` when the camera has no picture styles) and `POST /settings`.
+- `tools/Test-Camera.ps1` checks the white balance at 3000 K and 7000 K while the live view runs, with a capture after each.
+
+### Changed
+- A white balance set by color temperature reads `"5200K"` in `GET /settings` and `GET /whitebalance` (was `"Color Temp"`).
+
 ## [1.5.0.0] - 2026-10-04
 
 ### Added
@@ -264,7 +278,8 @@ First release.
 - Automatic updates with AutoUpdater.NET, from GitHub releases.
 - CI/CD workflow building the release package.
 
-[Unreleased]: https://github.com/dansleboby/CanonWebAPI/compare/v1.5.0.0...HEAD
+[Unreleased]: https://github.com/dansleboby/CanonWebAPI/compare/v1.6.0.0...HEAD
+[1.6.0.0]: https://github.com/dansleboby/CanonWebAPI/compare/v1.5.0.0...v1.6.0.0
 [1.5.0.0]: https://github.com/dansleboby/CanonWebAPI/compare/v1.4.0.0...v1.5.0.0
 [1.4.0.0]: https://github.com/dansleboby/CanonWebAPI/compare/v1.3.0.0...v1.4.0.0
 [1.3.0.0]: https://github.com/dansleboby/CanonWebAPI/compare/v1.2.0.0...v1.3.0.0

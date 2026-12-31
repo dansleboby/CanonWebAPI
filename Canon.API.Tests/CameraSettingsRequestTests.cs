@@ -13,7 +13,7 @@ public class CameraSettingsRequestTests
     public void Every_setting_is_mapped_in_write_order()
     {
         var request = JsonSerializer.Deserialize<CameraSettingsRequest>(
-            """{ "whiteBalance": "Daylight", "exposureCompensation": "+1/3", "shutterSpeed": "1/125", "aperture": "5.6", "iso": "400" }""", Web);
+            """{ "pictureStyle": "Neutral", "whiteBalance": "Daylight", "exposureCompensation": "+1/3", "shutterSpeed": "1/125", "aperture": "5.6", "iso": "400" }""", Web);
 
         var settings = request!.ToDictionary();
 

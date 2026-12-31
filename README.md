@@ -4,7 +4,7 @@
 
 A web API for remotely controlling Canon DSLR and mirrorless cameras. This project utilizes the Canon EDSDK to communicate with the camera and includes automatic update capabilities.
 
-**Current version: 1.5.0.0** (.NET 10, Canon EDSDK 13.20.21). See the [changelog](CHANGELOG.md) for the changes of each version.
+**Current version: 1.6.0.0** (.NET 10, Canon EDSDK 13.20.21). See the [changelog](CHANGELOG.md) for the changes of each version.
 
 > **Upgrading from 1.0.x**: errors are now returned as problem details with new status codes (e.g. 503 when the camera is not connected, 504 instead of 408 on capture timeout), and values unknown to the value tables are returned in hexadecimal (`"0x99"`). See the [changelog](CHANGELOG.md#1100---2026-09-30).
 
@@ -13,6 +13,8 @@ A web API for remotely controlling Canon DSLR and mirrorless cameras. This proje
 > **Upgrading from 1.3.x**: settings changed in `appsettings.json` are reset by this update: put them in `appsettings.Local.json`, which updates never overwrite (see [Configuration](#configuration)). `POST /settings` refuses unknown fields (400), and f/4.5 in 1/3 stop steps now reads `"4.5 (1/3)"` (sending `"4.5"` still works). See the [changelog](CHANGELOG.md#1400---2026-09-30).
 
 > **Upgrading from 1.4.x**: the "flash firing" setting is no longer written while the live view runs (it froze the EOS R100): with `Canon:ForceFlashFiring` it is set when the camera connects, before the live view starts and before a capture taken without live view, and a value set with `POST /flash` stays until the live view stops. Linux is supported (see [Installing on Linux](#installing-on-linux)). From the sources, `dotnet run` and `dotnet publish` need `-f net10.0-windows` or `-f net10.0`. See the [changelog](CHANGELOG.md#1500---2026-10-04).
+
+> **Upgrading from 1.5.x**: a white balance set by color temperature reads `"5200K"` in `GET /settings` and `GET /whitebalance`, no longer `"Color Temp"`; this value is not in `supportedValues`. Nothing else changes for existing clients.
 
 ## Features
 
@@ -76,8 +78,8 @@ Setting values are sent as a JSON string, e.g. `"100"` with `Content-Type: appli
 | GET    | `/temperature`               | Gets the restrictions applied by the camera because of its internal temperature. | N/A |
 | GET    | `/flash`                     | Gets the "flash firing" setting as last set by the API (a change made in the camera menu is not reported by the SDK). | N/A |
 | POST   | `/flash`                     | Sets the "flash firing" setting. The camera must be in P, Tv, Av or M. A running live view is paused while the setting is written. | `"fire"` or `"off"` |
-| GET    | `/settings`                  | Shooting mode, plus ISO, aperture, shutter speed, exposure compensation and white balance in one call: `{ value, supportedValues, settable }` each (`settable`: allowed by the shooting mode and the camera accepts at least one value now). | N/A |
-| POST   | `/settings`                  | Applies several settings at once (e.g. a day / night preset). Every value is checked before anything is written, then they are written in a fixed order (iso, aperture, shutterSpeed, exposureCompensation, whiteBalance), never during a capture. Returns the settings read back from the camera, as `GET /settings`. Omitted fields are left unchanged; an unknown field is refused (400). | `{ "iso": "400", "aperture": "5.6", "shutterSpeed": "1/125", "exposureCompensation": "0", "whiteBalance": "Daylight" }` |
+| GET    | `/settings`                  | Shooting mode, plus ISO, aperture, shutter speed, exposure compensation, white balance and picture style in one call: `{ value, supportedValues, settable }` each (`settable`: allowed by the shooting mode and the camera accepts at least one value now). `colorTemperature` (`{ min, max, step }`, in kelvins) gives the temperatures accepted as a white balance, `null` when the camera does not offer it now. `pictureStyle` is `null` when the camera has no picture styles. | N/A |
+| POST   | `/settings`                  | Applies several settings at once (e.g. a day / night preset). Every value is checked before anything is written, then they are written in a fixed order (iso, aperture, shutterSpeed, exposureCompensation, whiteBalance, pictureStyle), never during a capture. Returns the settings read back from the camera, as `GET /settings`. Omitted fields are left unchanged; an unknown field is refused (400). | `{ "iso": "400", "aperture": "5.6", "shutterSpeed": "1/125", "exposureCompensation": "0", "whiteBalance": "Daylight", "pictureStyle": "Neutral" }` |
 | GET    | `/iso`                       | Gets the current ISO speed and a list of supported values. | N/A                    |
 | POST   | `/iso`                       | Sets the ISO speed.                                     | `"100"`                |
 | GET    | `/aperture`                  | Gets the current aperture and a list of supported values. | N/A                    |
@@ -87,7 +89,9 @@ Setting values are sent as a JSON string, e.g. `"100"` with `Content-Type: appli
 | GET    | `/exposure`                  | Gets the current exposure compensation and supported values. | N/A                    |
 | POST   | `/exposure`                  | Sets the exposure compensation (not available in M, nor in the basic zone modes). | `"+1/3"`         |
 | GET    | `/whitebalance`              | Gets the current white balance and supported values.    | N/A                    |
-| POST   | `/whitebalance`              | Sets the white balance.                                 | `"Auto"`               |
+| POST   | `/whitebalance`              | Sets the white balance, by name or by color temperature. | `"Auto"`, `"5200K"`   |
+| GET    | `/picturestyle`              | Gets the current picture style and supported values.    | N/A                    |
+| POST   | `/picturestyle`              | Sets the picture style (contrast, saturation and sharpness of the JPEG, also in M). | `"Neutral"` |
 | POST   | `/takepicture`               | Takes a picture and returns the file (JPEG by default). Query parameters: `useAutoFocus` (default `true`), `fileTypes` (e.g. `cr3`, `jpg,cr3`, `*`). The file name is in the `X-File-Name` header. | N/A |
 | GET    | `/videostream`               | MJPEG live view stream. Several clients share the same frames. | N/A             |
 | GET    | `/liveview`                  | A single live view image (JPEG).                        | N/A                    |
@@ -96,6 +100,10 @@ Setting values are sent as a JSON string, e.g. `"100"` with `Content-Type: appli
 
 Values the camera does not know a label for are returned as raw hexadecimal values (e.g. `"0x99"`), which can also be sent back.
 A setting that is not valid in the current state (e.g. exposure compensation in M) reads `"Not valid"`.
+
+A white balance can be a color temperature, with its unit: `"5200K"` (without it, a number is a raw value). The range is the
+one the camera lists, or 2800 to 10000 K in steps of 100 K (EDSDK API reference) when it lists none. The API sets the white
+balance to `Color Temp`, then the temperature; if the camera refuses the temperature, the previous white balance is set back.
 
 ### Errors
 
@@ -111,7 +119,7 @@ Errors are returned as [problem details](https://www.rfc-editor.org/rfc/rfc9457)
 
 #### Setting errors
 
-`POST /settings` and the setters (`/iso`, `/aperture`, `/shutterspeed`, `/exposure`, `/whitebalance`) check the value before writing it
+`POST /settings` and the setters (`/iso`, `/aperture`, `/shutterspeed`, `/exposure`, `/whitebalance`, `/picturestyle`) check the value before writing it
 and answer with the same machine readable problem details:
 
 | Status | `reason` | Meaning |
@@ -120,7 +128,7 @@ and answer with the same machine readable problem details:
 | 400    | `value-not-accepted` | The camera does not accept this value now (lens, exposure step...). |
 | 409    | `not-settable-in-mode` | The setting cannot be changed in the current shooting mode, or the camera accepts no value for it now (empty list: movie mode, no lens...). |
 
-Extensions: `reason`, `property` (`iso`, `aperture`, `shutterSpeed`, `exposureCompensation`, `whiteBalance`), `acceptedValues`,
+Extensions: `reason`, `property` (`iso`, `aperture`, `shutterSpeed`, `exposureCompensation`, `whiteBalance`, `pictureStyle`), `acceptedValues`,
 `aeMode`, `aeModeCode`, and `errors`: every refused setting (`property`, `value`, `reason`, `acceptedValues`, `detail`).
 With `POST /settings`, nothing is written when a value is refused; when several are, the status is 409 if one of them
 cannot be changed in the current mode (the top level fields then describe that one), 400 otherwise.
@@ -128,7 +136,7 @@ cannot be changed in the current mode (the top level fields then describe that o
 Settings that can be changed in each mode (other modes: none, the camera chooses by itself). The EDSDK does not report
 it (the `form`/`access` fields of `EdsGetPropertyDesc` are reserved), hence this table:
 
-| Mode | ISO | Aperture | Shutter speed | Exposure compensation | White balance |
+| Mode | ISO | Aperture | Shutter speed | Exposure compensation | White balance, picture style |
 |------|-----|----------|---------------|-----------------------|---------------|
 | P, A-DEP | ✓ | | | ✓ | ✓ |
 | Tv | ✓ | | ✓ | ✓ | ✓ |
@@ -243,7 +251,7 @@ dotnet run --project Canon.API -f net10.0-windows   # on Linux: -f net10.0
 This project uses automated GitHub Actions for releases:
 
 1. **Changelog**: Move the changes of the `Unreleased` section of [CHANGELOG.md](CHANGELOG.md) under the new version and date, and update the version in `Canon.API/Canon.API.csproj`
-2. **Tag-based releases**: Push a tag like `v1.5.0.0` on the latest commit of `main` to trigger automated build and release (the workflow refuses a tag on another commit)
+2. **Tag-based releases**: Push a tag like `v1.6.0.0` on the latest commit of `main` to trigger automated build and release (the workflow refuses a tag on another commit)
 3. **Version synchronization**: The workflow automatically updates project versions to match the tag
 4. **Packages**: The workflow builds and tests the solution, publishes the Windows and Linux packages and starts both to check that they load the EDSDK (`tools/Test-Package.ps1`)
 5. **Atomic release**: Only when both packages succeeded, it creates the release (`CanonWebAPI.zip`, `CanonWebAPI-linux-x64.tar.gz`), then updates the AutoUpdater XML. A failure of the build jobs publishes nothing; if the release job fails after creating the release, the feed is not updated and the photo booths stay on the previous version: rerun the failed job
@@ -280,7 +288,7 @@ dotnet run --project Canon.API -f net10.0 --launch-profile http -- --Logging:Log
 ### Camera Test Script
 
 `tools/Test-Camera.ps1` (Windows PowerShell 5.1 or PowerShell 7, with `curl`) runs the photo booth checks against the API:
-live view, captures, flash changes during the live view and a camera power cycle. Copy it with `tools/Test-Camera.cmd`
+live view, captures, flash and white balance changes during the live view and a camera power cycle. Copy it with `tools/Test-Camera.cmd`
 next to `Canon.API.exe`, then run `Test-Camera.cmd`. It starts the API with detailed camera logs when it does not
 answer, and saves the pictures, the result of every step and the API log in `test-results\<date-time>`.
 

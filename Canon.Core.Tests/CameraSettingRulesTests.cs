@@ -25,6 +25,8 @@ public class CameraSettingRulesTests
     [InlineData(CameraProperty.Aperture, "f/5.6")]
     [InlineData(CameraProperty.ISOSpeed, "0xZZ")]
     [InlineData(CameraProperty.WhiteBalance, "Sunny")]
+    [InlineData(CameraProperty.PictureStyle, "Vivid")]
+    [InlineData(CameraProperty.PictureStyle, "132")]
     public void Unreadable_label_is_an_invalid_value(CameraProperty property, string? requested)
     {
         var error = Validate(property, requested, Manual, ShutterSpeeds);
@@ -135,6 +137,7 @@ public class CameraSettingRulesTests
         Assert.Equal(SettingErrorReason.NotSettableInMode, Validate(CameraProperty.Aperture, "5.6", aeMode)?.Reason);
         Assert.Equal(SettingErrorReason.NotSettableInMode, Validate(CameraProperty.ShutterSpeed, "1/125", aeMode)?.Reason);
         Assert.Equal(SettingErrorReason.NotSettableInMode, Validate(CameraProperty.WhiteBalance, "Auto", aeMode)?.Reason);
+        Assert.Equal(SettingErrorReason.NotSettableInMode, Validate(CameraProperty.PictureStyle, "Auto", aeMode)?.Reason);
         Assert.Equal(SettingErrorReason.NotSettableInMode, Validate(CameraProperty.ExposureCompensation, "0", aeMode)?.Reason);
     }
 
@@ -143,6 +146,7 @@ public class CameraSettingRulesTests
     [InlineData(CameraProperty.Aperture, "5.6")]
     [InlineData(CameraProperty.ShutterSpeed, "1/125")]
     [InlineData(CameraProperty.WhiteBalance, "Daylight")]
+    [InlineData(CameraProperty.PictureStyle, "Neutral")]
     public void Everything_but_exposure_compensation_can_be_changed_in_M(CameraProperty property, string requested)
     {
         Assert.True(CameraSettingRules.IsSettableInMode(property, Manual));
@@ -210,7 +214,7 @@ public class CameraSettingRulesTests
     public void Write_order_is_fixed()
     {
         Assert.Equal(
-            [CameraProperty.ISOSpeed, CameraProperty.Aperture, CameraProperty.ShutterSpeed, CameraProperty.ExposureCompensation, CameraProperty.WhiteBalance],
+            [CameraProperty.ISOSpeed, CameraProperty.Aperture, CameraProperty.ShutterSpeed, CameraProperty.ExposureCompensation, CameraProperty.WhiteBalance, CameraProperty.PictureStyle],
             CameraSettingRules.WriteOrder);
     }
 }
