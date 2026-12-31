@@ -630,13 +630,22 @@ public sealed class CanonCamera : IDisposable
     });
 
     /// <summary>
-    /// Gets the value of a specific camera property, as a label (e.g. "1/125"), or a raw value ("0x93") when unknown.
+    /// Gets the value of a specific camera property, as a label (e.g. "1/125", "5200K"), or a raw value ("0x93") when unknown.
     /// </summary>
-    public Task<string> GetValue(CameraProperty property) => RunAsync(camera =>
+    public Task<string> GetValue(CameraProperty property) => RunAsync(camera => ReadValue(camera, property));
+
+    private static string ReadValue(nint camera, CameraProperty property)
     {
         EDSDK.EdsGetPropertyData(camera, (uint)property, 0, out uint value).ThrowIfEdSdkError($"Could not get {property}");
+
+        if (property == CameraProperty.WhiteBalance && value == EDSDK.WhiteBalance_ColorTemp
+            && EDSDK.EdsGetPropertyData(camera, EDSDK.PropID_ColorTemperature, 0, out uint kelvin) == EDSDK.EDS_ERR_OK && kelvin > 0)
+        {
+            return ColorTemperature.Format(kelvin);
+        }
+
         return ((uint)property).DescribeValue(value);
-    });
+    }
 
     /// <summary>
     /// Gets the values that can currently be set for a specific camera property (empty when the camera does not list them).
@@ -649,15 +658,33 @@ public sealed class CanonCamera : IDisposable
     /// <summary>
     /// Values that can currently be set (EdsGetPropertyDesc), or null when the camera does not list them for this property.
     /// </summary>
-    private static uint[]? GetSettableValues(nint camera, CameraProperty property)
+    private static uint[]? GetSettableValues(nint camera, CameraProperty property) => GetSettableValues(camera, (uint)property, property.ToString());
+
+    /// <summary>
+    /// Color temperatures the camera lists, or null. A failure is not an error: the documented range is used instead,
+    /// and a camera without this property must keep its other settings.
+    /// </summary>
+    private static uint[]? GetSettableColorTemperatures(nint camera)
     {
-        var err = EDSDK.EdsGetPropertyDesc(camera, (uint)property, out var desc);
+        try
+        {
+            return GetSettableValues(camera, EDSDK.PropID_ColorTemperature, "ColorTemperature");
+        }
+        catch (EdsException e) when (!e.IsBusy)
+        {
+            return null;
+        }
+    }
+
+    private static uint[]? GetSettableValues(nint camera, uint propId, string name)
+    {
+        var err = EDSDK.EdsGetPropertyDesc(camera, propId, out var desc);
 
         // EdsGetPropertyDesc is only documented for some properties (EDSDK API reference 3.1.20).
         if (err is EDSDK.EDS_ERR_INVALID_PARAMETER or EDSDK.EDS_ERR_NOT_SUPPORTED or EDSDK.EDS_ERR_PROPERTIES_UNAVAILABLE or EDSDK.EDS_ERR_DEVICEPROP_NOT_SUPPORTED)
             return null;
 
-        err.ThrowIfEdSdkError($"Could not get the supported values of {property}");
+        err.ThrowIfEdSdkError($"Could not get the supported values of {name}");
 
         return (desc.PropDesc ?? [])
             .Take(Math.Clamp(desc.NumElements, 0, desc.PropDesc?.Length ?? 0))
@@ -671,7 +698,7 @@ public sealed class CanonCamera : IDisposable
     public Task SetValue(CameraProperty property, uint value) => SetValue(property, EdsdkHelper.FormatRawValue(value));
 
     /// <summary>
-    /// Sets a camera property from its label (e.g. "1/125", "5.6", "Auto") or raw value ("0x93").
+    /// Sets a camera property from its label (e.g. "1/125", "5.6", "Auto", "5200K") or raw value ("0x93").
     /// The value is checked first: readable label, setting changeable in the current mode, value accepted by the camera now.
     /// </summary>
     /// <exception cref="CameraSettingsException">The value is refused; nothing was written.</exception>
@@ -690,7 +717,7 @@ public sealed class CanonCamera : IDisposable
     }
 
     /// <summary>
-    /// Reads the shooting mode and the ISO, aperture, shutter speed, exposure compensation and white balance settings in one call.
+    /// Reads the shooting mode and the ISO, aperture, shutter speed, exposure compensation, white balance and picture style settings in one call.
     /// </summary>
     public Task<CameraSettings> GetSettingsAsync() => RunWithBusyRetryAsync(camera =>
     {
@@ -699,14 +726,29 @@ public sealed class CanonCamera : IDisposable
 
         CameraSettingState Read(CameraProperty property)
         {
-            EDSDK.EdsGetPropertyData(camera, (uint)property, 0, out uint value).ThrowIfEdSdkError($"Could not get {property}");
+            var value = ReadValue(camera, property);
             var settable = GetSettableValues(camera, property);
             var supported = (settable ?? []).Select(v => ((uint)property).DescribeValue(v)).ToList();
-            return new CameraSettingState(((uint)property).DescribeValue(value), supported, CameraSettingRules.IsSettable(property, mode.AEModeCode, settable, isoAuto));
+            return new CameraSettingState(value, supported, CameraSettingRules.IsSettable(property, mode.AEModeCode, settable, isoAuto));
+        }
+
+        // Not on every model: a camera without picture styles must keep its other settings.
+        CameraSettingState? ReadPictureStyle()
+        {
+            try
+            {
+                return Read(CameraProperty.PictureStyle);
+            }
+            catch (EdsException e) when (!e.IsBusy)
+            {
+                return null;
+            }
         }
 
         return new CameraSettings(mode, Read(CameraProperty.ISOSpeed), Read(CameraProperty.Aperture), Read(CameraProperty.ShutterSpeed),
-            Read(CameraProperty.ExposureCompensation), Read(CameraProperty.WhiteBalance));
+            Read(CameraProperty.ExposureCompensation), Read(CameraProperty.WhiteBalance),
+            ColorTemperature.GetRange(GetSettableValues(camera, CameraProperty.WhiteBalance), GetSettableColorTemperatures(camera)),
+            ReadPictureStyle());
     });
 
     /// <summary>
@@ -734,15 +776,19 @@ public sealed class CanonCamera : IDisposable
                 var mode = ReadMode(camera);
                 var isoAuto = IsIsoAutoAfter(camera, settings);
                 var errors = new List<SettingError>();
-                var valid = new List<(CameraProperty Property, uint Value)>();
+                var valid = new List<(CameraProperty Property, uint Value, bool IsColorTemperature)>();
 
                 foreach (var property in ordered)
                 {
-                    var error = CameraSettingRules.Validate(property, settings[property], mode.AEModeCode, GetSettableValues(camera, property), out var value, isoAuto);
+                    var requested = settings[property];
+                    var isColorTemperature = property == CameraProperty.WhiteBalance && ColorTemperature.TryParse(requested, out _);
+                    var error = isColorTemperature
+                        ? ColorTemperature.Validate(requested, mode.AEModeCode, GetSettableValues(camera, property), GetSettableColorTemperatures(camera), out var value)
+                        : CameraSettingRules.Validate(property, requested, mode.AEModeCode, GetSettableValues(camera, property), out value, isoAuto);
                     if (error != null)
                         errors.Add(error);
                     else
-                        valid.Add((property, value));
+                        valid.Add((property, value, isColorTemperature));
                 }
 
                 if (errors.Count > 0)
@@ -753,13 +799,14 @@ public sealed class CanonCamera : IDisposable
 
             var applied = new List<CameraProperty>();
 
-            foreach (var (property, value) in values)
+            foreach (var (property, value, isColorTemperature) in values)
             {
                 try
                 {
-                    await RunWithBusyRetryAsync(camera =>
-                        EDSDK.EdsSetPropertyData(camera, (uint)property, 0, sizeof(uint), value)
-                            .ThrowIfEdSdkError($"Could not set {property} to {((uint)property).DescribeValue(value)}"), cancellationToken);
+                    if (isColorTemperature)
+                        await WriteColorTemperatureAsync(value, cancellationToken);
+                    else
+                        await WriteAsync((uint)property, value, $"{property} to {((uint)property).DescribeValue(value)}", cancellationToken);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -772,6 +819,46 @@ public sealed class CanonCamera : IDisposable
         finally
         {
             _shutterLock.Release();
+        }
+    }
+
+    private Task WriteAsync(uint propId, uint value, string description, CancellationToken cancellationToken) => RunWithBusyRetryAsync(camera =>
+        EDSDK.EdsSetPropertyData(camera, propId, 0, sizeof(uint), value).ThrowIfEdSdkError($"Could not set {description}"), cancellationToken);
+
+    /// <summary>
+    /// Sets the "Color Temp" white balance, then the temperature: the camera only takes the temperature once that white
+    /// balance is set. When the temperature is refused, the previous white balance is set back, otherwise the pictures
+    /// would silently use whatever temperature the camera had kept.
+    /// </summary>
+    private async Task WriteColorTemperatureAsync(uint kelvin, CancellationToken cancellationToken)
+    {
+        const uint colorTemp = EDSDK.WhiteBalance_ColorTemp;
+
+        var previous = await RunWithBusyRetryAsync(camera =>
+        {
+            EDSDK.EdsGetPropertyData(camera, EDSDK.PropID_WhiteBalance, 0, out uint whiteBalance).ThrowIfEdSdkError("Could not get WhiteBalance");
+            return whiteBalance;
+        }, cancellationToken);
+
+        if (previous != colorTemp)
+            await WriteAsync(EDSDK.PropID_WhiteBalance, colorTemp, "WhiteBalance to Color Temp", cancellationToken);
+
+        try
+        {
+            await WriteAsync(EDSDK.PropID_ColorTemperature, kelvin, $"ColorTemperature to {ColorTemperature.Format(kelvin)}", cancellationToken);
+        }
+        catch when (previous != colorTemp)
+        {
+            try
+            {
+                await WriteAsync(EDSDK.PropID_WhiteBalance, previous, "WhiteBalance back", CancellationToken.None);
+            }
+            catch (Exception e)
+            {
+                _logger?.LogWarning("Could not set the white balance back after a refused color temperature: {Message}", e.Message);
+            }
+
+            throw;
         }
     }
 

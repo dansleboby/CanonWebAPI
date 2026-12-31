@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Runs the photo booth camera checks against CanonWebAPI: live view, captures, flash changes during the live view
+    Runs the photo booth camera checks against CanonWebAPI: live view, captures, flash and white balance changes during the live view
     and a camera power cycle.
 
 .DESCRIPTION
@@ -153,6 +153,42 @@ function Invoke-FlashChange([string]$Value) {
     Invoke-Capture "Capture after flash $Value"
 }
 
+# White balance in kelvins while the live view runs: writing the flash setting then froze the EOS R100, so each change is
+# followed by a capture. The two pictures must differ clearly: 3000K is bluer, 7000K is more orange.
+function Invoke-ColorTemperatureChecks {
+    $file = Join-Path $results 'settings-before.json'
+    $response = Invoke-Api 'GET' '/settings' $null $file
+
+    if ($response.Status -ne 200) {
+        Add-Step 'Color temperature' $false ('HTTP {0}: {1}' -f $response.Status, (Get-ProblemDetail $file))
+        return
+    }
+
+    $before = Get-Content $file -Raw | ConvertFrom-Json
+    if (-not $before.colorTemperature) {
+        Add-Step 'Color temperature' $false 'not offered by the camera'
+        return
+    }
+
+    $range = $before.colorTemperature
+    Add-Step 'Color temperature' $true ('{0} to {1} K, step {2}' -f $range.min, $range.max, $range.step)
+
+    foreach ($value in @('3000K', '7000K', $before.whiteBalance.value)) {
+        $file = Join-Path $results ('white-balance-{0}.json' -f ($value -replace '[^\w]', '-'))
+        $response = Invoke-Api 'POST' '/settings' ('{"whiteBalance":"' + $value + '"}') $file
+
+        if ($response.Status -ne 200) {
+            Add-Step "White balance $value" $false ('HTTP {0}: {1}' -f $response.Status, (Get-ProblemDetail $file))
+            continue
+        }
+
+        $read = (Get-Content $file -Raw | ConvertFrom-Json).whiteBalance.value
+        Add-Step "White balance $value" ($read -eq $value) "the camera reads $read"
+        Invoke-Capture "Capture at white balance $value"
+        Start-Sleep -Seconds 2
+    }
+}
+
 function Invoke-Tests {
     if (-not (Get-Status)) {
         if (-not (Test-Path $apiExe)) {
@@ -200,6 +236,8 @@ function Invoke-Tests {
         Invoke-FlashChange $value
         Start-Sleep -Seconds 2
     }
+
+    Invoke-ColorTemperatureChecks
 
     if (-not $SkipPowerCycle) {
         Write-Host ''

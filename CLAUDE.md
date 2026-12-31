@@ -73,8 +73,8 @@ dotnet clean CanonSDK.sln
 ## API Endpoints
 
 The Canon.API project exposes these REST endpoints (OpenAPI at `/openapi/v1.json`, Swagger UI at `/swagger`, copy in `docs/openapi.json`):
-- GET/POST `/iso`, `/aperture`, `/shutterspeed`, `/exposure`, `/whitebalance` - Camera settings
-- GET/POST `/settings` - Mode + iso/aperture/shutterSpeed/whiteBalance in one call; POST validates everything before writing
+- GET/POST `/iso`, `/aperture`, `/shutterspeed`, `/exposure`, `/whitebalance`, `/picturestyle` - Camera settings
+- GET/POST `/settings` - Mode + iso/aperture/shutterSpeed/exposureCompensation/whiteBalance/pictureStyle in one call; POST validates everything before writing
 - POST `/takepicture` - Capture image (`useAutoFocus`, `fileTypes`; JPEG only by default)
 - GET `/videostream` - MJPEG live view stream (shared by all clients)
 - GET `/liveview` - Single live view frame
@@ -128,6 +128,8 @@ The project uses GitHub Actions for automated releases (record every change in t
 - "Device busy" answers are retried after ~500 ms, as in the Canon samples; only the shutter press is retried, the release is always sent
 - Flash (`EdsCreateFlashSettingRef`, `Flash_Target`, `Flash_Firing`): the UI must be locked while setting it; the SDK only reports values set remotely, so the setting is forced when the camera connects, before the live view starts and before a capture without live view (studio flash on the shoe in the photo booth). Never write it while the live view runs: the EOS R100 freezes (shutter busy until it is turned off and on); POST /flash pauses the live view
 - Settings: `CameraSettingRules` (pure, tested) decides what is settable per AE mode; EdsGetPropertyDesc gives the accepted values (its `form`/`access` fields are reserved, always 0); an empty list means not settable now (as in the Canon samples). Set only values from that list (API reference 3.1.20)
+- White balance in kelvins (`ColorTemperature`, pure, tested): two properties, `Color Temp` first, then `PropID_ColorTemperature`, which is only valid after it. Confirmed on an EOS R100 (2026-12-31, Linux), live view running: it lists 2500 to 10000 K, takes the change without freezing, and the pictures follow
+- Picture style: the AE mode does not fix it, it also applies in M. Confirmed on an EOS R100 (2026-12-31, Linux), live view running
 - Memory management critical due to unmanaged EDSDK resources: release every ref (`EdsRelease`), except, on Linux, a camera that is gone: the SDK has already closed its session and releasing it crashes (`CLinuxPtpHelper::Terminate`)
 
 ## Testing

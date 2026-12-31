@@ -37,14 +37,16 @@ public sealed record CameraStatusResponse(
 /// <param name="Aperture">Aperture (e.g. "5.6").</param>
 /// <param name="ShutterSpeed">Shutter speed (e.g. "1/125").</param>
 /// <param name="ExposureCompensation">Exposure compensation (e.g. "0", "+1/3", "-1 2/3").</param>
-/// <param name="WhiteBalance">White balance (e.g. "Auto", "Daylight").</param>
+/// <param name="WhiteBalance">White balance (e.g. "Auto", "Daylight"), or a color temperature ("5200K").</param>
+/// <param name="PictureStyle">Picture style (e.g. "Auto", "Standard", "Neutral").</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CameraSettingsRequest(
     string? Iso = null,
     string? Aperture = null,
     string? ShutterSpeed = null,
     string? ExposureCompensation = null,
-    string? WhiteBalance = null)
+    string? WhiteBalance = null,
+    string? PictureStyle = null)
 {
     public Dictionary<CameraProperty, string> ToDictionary()
     {
@@ -54,6 +56,7 @@ public sealed record CameraSettingsRequest(
         if (ShutterSpeed != null) settings[CameraProperty.ShutterSpeed] = ShutterSpeed;
         if (ExposureCompensation != null) settings[CameraProperty.ExposureCompensation] = ExposureCompensation;
         if (WhiteBalance != null) settings[CameraProperty.WhiteBalance] = WhiteBalance;
+        if (PictureStyle != null) settings[CameraProperty.PictureStyle] = PictureStyle;
         return settings;
     }
 }

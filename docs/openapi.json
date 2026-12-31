@@ -284,8 +284,8 @@
         "tags": [
           "Canon"
         ],
-        "summary": "Shooting mode, ISO, aperture, shutter speed, exposure compensation and white balance in one call",
-        "description": "For each setting: current value, values the camera accepts now, and whether it can be changed now (settable: allowed by the shooting mode and at least one value accepted by the camera).",
+        "summary": "Shooting mode, ISO, aperture, shutter speed, exposure compensation, white balance and picture style in one call",
+        "description": "For each setting: current value, values the camera accepts now, and whether it can be changed now (settable: allowed by the shooting mode and at least one value accepted by the camera). A white balance set by color temperature reads \"5200K\". colorTemperature gives the temperatures (min, max, step, in kelvins) that can be sent as a white balance, null when the camera does not offer it now. pictureStyle is null when the camera has no picture styles.",
         "responses": {
           "503": {
             "description": "Service Unavailable",
@@ -324,7 +324,7 @@
           "Canon"
         ],
         "summary": "Apply several settings at once (e.g. a day / night preset)",
-        "description": "Every value is checked before anything is written; when one is refused nothing is written and the problem details list every refused setting in 'errors' (property, value, reason, acceptedValues, detail). 409 when one of them cannot be changed in the current shooting mode, 400 otherwise. Values are then written in a fixed order (iso, aperture, shutterSpeed, exposureCompensation, whiteBalance), never during a capture. An unknown field is refused (400). If a write fails, the problem details list the settings already written in 'applied' and the one that failed in 'failed'. On success, returns the settings read back from the camera, as GET /settings.",
+        "description": "Every value is checked before anything is written; when one is refused nothing is written and the problem details list every refused setting in 'errors' (property, value, reason, acceptedValues, detail). 409 when one of them cannot be changed in the current shooting mode, 400 otherwise. Values are then written in a fixed order (iso, aperture, shutterSpeed, exposureCompensation, whiteBalance, pictureStyle), never during a capture. whiteBalance also takes a color temperature (\"5200K\"). An unknown field is refused (400). If a write fails, the problem details list the settings already written in 'applied' and the one that failed in 'failed'. On success, returns the settings read back from the camera, as GET /settings.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -890,8 +890,120 @@
         "tags": [
           "Canon"
         ],
-        "summary": "Set the white balance (e.g. \"Auto\", \"Daylight\")",
+        "summary": "Set the white balance (e.g. \"Auto\", \"Daylight\", or a color temperature: \"5200K\")",
         "description": "Errors: 400 when the label cannot be read (reason \"invalid-value\") or the camera does not accept the value now (\"value-not-accepted\"), 409 when the setting cannot be changed in the current shooting mode or the camera accepts no value now (\"not-settable-in-mode\"). The problem details carry reason, property, acceptedValues, aeMode and aeModeCode.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "type": "string"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/picturestyle": {
+      "get": {
+        "tags": [
+          "Canon"
+        ],
+        "summary": "Current picture style and supported values",
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyValueResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Canon"
+        ],
+        "summary": "Set the picture style (e.g. \"Standard\", \"Neutral\")",
+        "description": "Contrast, saturation and sharpness of the JPEG; it also applies in manual exposure mode. Errors: 400 when the label cannot be read (reason \"invalid-value\") or the camera does not accept the value now (\"value-not-accepted\"), 409 when the setting cannot be changed in the current shooting mode or the camera accepts no value now (\"not-settable-in-mode\"). The problem details carry reason, property, acceptedValues, aeMode and aeModeCode.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1306,7 +1418,9 @@
           "aperture",
           "shutterSpeed",
           "exposureCompensation",
-          "whiteBalance"
+          "whiteBalance",
+          "colorTemperature",
+          "pictureStyle"
         ],
         "type": "object",
         "properties": {
@@ -1327,6 +1441,26 @@
           },
           "whiteBalance": {
             "$ref": "#/components/schemas/CameraSettingState"
+          },
+          "colorTemperature": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ColorTemperatureRange"
+              }
+            ]
+          },
+          "pictureStyle": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CameraSettingState"
+              }
+            ]
           }
         }
       },
@@ -1362,6 +1496,13 @@
             "default": null
           },
           "whiteBalance": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          },
+          "pictureStyle": {
             "type": [
               "null",
               "string"
@@ -1439,6 +1580,40 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ColorTemperatureRange": {
+        "required": [
+          "min",
+          "max",
+          "step"
+        ],
+        "type": "object",
+        "properties": {
+          "min": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "max": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "step": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
