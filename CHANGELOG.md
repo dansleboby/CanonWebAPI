@@ -7,6 +7,8 @@ Versions match the Git tags (`v1.0.0.11`) that trigger the release workflow.
 
 ## [Unreleased]
 
+## [1.6.0.0] - 2026-12-31
+
 ### Added
 - White balance by color temperature: `POST /settings` and `POST /whitebalance` accept `"5200K"` (2800 to 10000 K in steps
   of 100 K, or the temperatures the camera lists). If the camera refuses the temperature, the previous white balance is
@@ -276,7 +278,8 @@ First release.
 - Automatic updates with AutoUpdater.NET, from GitHub releases.
 - CI/CD workflow building the release package.
 
-[Unreleased]: https://github.com/dansleboby/CanonWebAPI/compare/v1.5.0.0...HEAD
+[Unreleased]: https://github.com/dansleboby/CanonWebAPI/compare/v1.6.0.0...HEAD
+[1.6.0.0]: https://github.com/dansleboby/CanonWebAPI/compare/v1.5.0.0...v1.6.0.0
 [1.5.0.0]: https://github.com/dansleboby/CanonWebAPI/compare/v1.4.0.0...v1.5.0.0
 [1.4.0.0]: https://github.com/dansleboby/CanonWebAPI/compare/v1.3.0.0...v1.4.0.0
 [1.3.0.0]: https://github.com/dansleboby/CanonWebAPI/compare/v1.2.0.0...v1.3.0.0
